@@ -8,16 +8,13 @@ from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN, NumberEntit
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from pyhausbus.de.hausbus.homeassistant.proxy.Schalter import Schalter
 from pyhausbus.de.hausbus.homeassistant.proxy.schalter.data.EvOff import EvOff as SchalterEvOff
 from pyhausbus.de.hausbus.homeassistant.proxy.schalter.data.EvOn import EvOn as SchalterEvOn
 from pyhausbus.de.hausbus.homeassistant.proxy.schalter.data.EvToggleByDuty import EvToggleByDuty as SchalterEvToggleByDuty
 from pyhausbus.de.hausbus.homeassistant.proxy.schalter.data.Status import Status as SchalterStatus
-from pyhausbus.de.hausbus.homeassistant.proxy.schalter.data.Configuration import Configuration as SchalterConfiguration
 from pyhausbus.de.hausbus.homeassistant.proxy.schalter.params.EState import EState
 
 from .entity import HausbusEntity
-import voluptuous as vol
 from pyhausbus.ABusFeature import ABusFeature
 from .device import HausbusDevice
 

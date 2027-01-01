@@ -3,20 +3,16 @@
 from __future__ import annotations
 import logging
 import asyncio
-import time
 from collections.abc import Callable, Coroutine
-from typing import Any, cast
-from homeassistant.helpers.device_registry import async_get as async_get_device_registry
+from typing import Any
 from pyhausbus.ABusFeature import ABusFeature
 from pyhausbus.BusDataMessage import BusDataMessage
-from pyhausbus.de.hausbus.homeassistant.proxy.Controller import Controller, EIndex
+from pyhausbus.de.hausbus.homeassistant.proxy.Controller import Controller
 from pyhausbus.de.hausbus.homeassistant.proxy.controller.data.Configuration import Configuration
 from pyhausbus.Templates import Templates
 from pyhausbus.de.hausbus.homeassistant.proxy.controller.data.ModuleId import ModuleId
-from pyhausbus.de.hausbus.homeassistant.proxy.controller.data.RemoteObjects import RemoteObjects
 
 import re
-from pyhausbus.HausBusUtils import HOMESERVER_DEVICE_ID
 from pyhausbus.HomeServer import HomeServer
 from pyhausbus.IBusDataListener import IBusDataListener
 from pyhausbus.ObjectId import ObjectId
@@ -56,8 +52,6 @@ from pyhausbus.de.hausbus.homeassistant.proxy.rFIDReader.data.EvData import EvDa
 
 from custom_components.hausbus.sensor import HausbusPowerMeter, \
   HausbusRfidSensor
-from pyhausbus.de.hausbus.homeassistant.proxy import ProxyFactory, \
-  temperatursensor
 from custom_components.hausbus.number import HausbusControl
 from pyhausbus.de.hausbus.homeassistant.proxy.RFIDReader import RFIDReader
 
@@ -310,7 +304,7 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
           self.hass.loop.call_soon_threadsafe(lambda: self.hass.bus.async_fire("hausbus_rfid_event", {"device_id": device.hass_device_entry_id, "tag": data.getTagID()}))
 
         else:
-          LOGGER.debug(f"kein zugehöriger channel")
+          LOGGER.debug("kein zugehöriger channel")
 
 
     def generate_device_trigger(self, data, device: HausbusDevice, object_id: ObjectId):

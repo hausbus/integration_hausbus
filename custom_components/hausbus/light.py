@@ -302,7 +302,7 @@ class HausbusDimmerLight(HausbusLight):
 
     async def async_dimmer_stop_ramp(self):
         """Stoppt eine aktive Dimmrampe."""
-        LOGGER.debug(f"async_dimmer_stop_ramp")
+        LOGGER.debug("async_dimmer_stop_ramp")
         self._channel.stop()
 
     @callback

@@ -162,9 +162,9 @@ class HausbusSwitch(HausbusEntity, SwitchEntity):
         """Setzt die Konfiguration eines Relais."""
         LOGGER.debug(f"async_switch_set_configuration max_on_time {max_on_time}, off_delay_time {off_delay_time}, time_base {time_base}")
         if not self._configuration:
-          LOGGER.debug(f"reading missing configuration")
+          LOGGER.debug("reading missing configuration")
           self._channel.getConfiguration()
-          raise HomeAssistantError(f"Configuration needed update. Please repeat configuration")
+          raise HomeAssistantError("Configuration needed update. Please repeat configuration")
         else:
           self._channel.setConfiguration(max_on_time, off_delay_time, time_base, self._configuration.getOptions(), self._configuration.getDisableBitIndex())
           self._channel.getConfiguration()

@@ -7,19 +7,13 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers import entity_platform
-from homeassistant.exceptions import HomeAssistantError
 
-import voluptuous as vol
 
 from .device import HausbusDevice
 from .entity import HausbusEntity
 
 from pyhausbus.de.hausbus.homeassistant.proxy.Taster import Taster
 from pyhausbus.de.hausbus.homeassistant.proxy.taster.data.Configuration import Configuration as TasterConfiguration
-from pyhausbus.de.hausbus.homeassistant.proxy.taster.params.MEventMask import MEventMask
-from pyhausbus.de.hausbus.homeassistant.proxy.taster.params.MOptionMask import MOptionMask
-from pyhausbus.de.hausbus.homeassistant.proxy.taster.params.EEnable import EEnable
 from pyhausbus.de.hausbus.homeassistant.proxy.taster.data.EvCovered import EvCovered
 from pyhausbus.de.hausbus.homeassistant.proxy.taster.data.EvFree import EvFree
 from pyhausbus.de.hausbus.homeassistant.proxy.taster.data.EvHoldStart import EvHoldStart
@@ -39,8 +33,6 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: HausbusConfigEntr
     """Set up an event entity from a config entry."""
     gateway = config_entry.runtime_data.gateway
 
-    # Services gelten für alle HausbusLight-Entities, die die jeweilige Funktion implementieren
-    platform = entity_platform.async_get_current_platform()
 
     async def async_add_event(channel: HausBusEvent) -> None:
         """Add event entity."""

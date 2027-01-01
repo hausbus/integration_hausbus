@@ -7,10 +7,6 @@ from pyhausbus.de.hausbus.homeassistant.proxy.controller.params.EFirmwareId impo
 )
 from pyhausbus.Templates import Templates
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import async_get as async_get_device_registry
-import asyncio
 from .const import DOMAIN
 
 import logging

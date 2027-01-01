@@ -15,7 +15,7 @@ from pyhausbus.de.hausbus.homeassistant.proxy.rollladen.data.Configuration impor
 from homeassistant.helpers import entity_platform
 from homeassistant.components.cover import DOMAIN as COVER_DOMAIN, CoverEntity, CoverEntityFeature, CoverDeviceClass
 
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.exceptions import HomeAssistantError
 
@@ -102,17 +102,17 @@ class HausbusCover(HausbusEntity, CoverEntity):
 
     async def async_open_cover(self, **kwargs):
         """Opens the cover."""
-        LOGGER.debug(f"async_open_cover")
+        LOGGER.debug("async_open_cover")
         self._channel.start(EDirection.TO_OPEN)
 
     async def async_close_cover(self, **kwargs):
         """Closes the cover."""
-        LOGGER.debug(f"async_close_cover")
+        LOGGER.debug("async_close_cover")
         self._channel.start(EDirection.TO_CLOSE)
 
     async def async_stop_cover(self, **kwargs):
         """Stops the actual cover movevent."""
-        LOGGER.debug(f"async_stop_cover")
+        LOGGER.debug("async_stop_cover")
         self._channel.stop()
 
     async def async_set_cover_position(self, **kwargs):
@@ -163,7 +163,7 @@ class HausbusCover(HausbusEntity, CoverEntity):
 
     async def async_cover_toggle(self):
         """Starts the cover in the opposite direction than last time"""
-        LOGGER.debug(f"async_cover_toggle")
+        LOGGER.debug("async_cover_toggle")
         self._channel.start(EDirection.TOGGLE)
 
     async def async_cover_set_configuration(self, close_time:int, open_time:int, invert_direction:bool):
