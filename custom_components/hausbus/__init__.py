@@ -12,9 +12,10 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from pyhausbus.BusHandler import BusHandler
+from pyhausbus.HomeServer import HomeServer
 
 from .gateway import HausbusGateway
 from .const import DOMAIN
@@ -55,6 +56,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: HausbusConfigEntry) -> b
     if host:
         BusHandler.getInstance().broadcastIp = host
 
+    # HomeServer blockiert beim Start (Ping mit Warten), daher im Executor erzeugen.
+    # Das Gateway bekommt danach dieselbe Singleton-Instanz.
+    try:
+        await hass.async_add_executor_job(HomeServer)
+    except OSError as err:  # auch TimeoutError
+        raise ConfigEntryNotReady(f"Haus-Bus nicht erreichbar: {err}") from err
+
     gateway = HausbusGateway(hass, entry)
     entry.runtime_data = HausbusConfig(gateway)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -82,7 +90,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
         LOGGER.debug("Search devices service called")
         gateway = entries[0].runtime_data.gateway
-        gateway.home_server.searchDevices()
+        await hass.async_add_executor_job(gateway.home_server.searchDevices)
 
     hass.services.async_register(DOMAIN, "discover_devices", discover_devices)
 
@@ -112,6 +120,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: HausbusConfigEntry) -> 
     gateway = entry.runtime_data.gateway
 
     gateway.home_server.removeBusEventListener(gateway)
+    gateway.home_server.removeBusDeviceListener(gateway)
     hass.services.async_remove(DOMAIN, "discover_devices")
     hass.services.async_remove(DOMAIN, "reset_device")
 
