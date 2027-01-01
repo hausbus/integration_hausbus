@@ -19,3 +19,4 @@ config/*
 /.project
 /.pydevproject
 /releaseMe.cmd
+/howto.txt
