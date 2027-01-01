@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN, NumberEntity
+from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN, RestoreNumber
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -47,7 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: HausbusConfigEntr
     gateway.register_platform_add_channel_callback(async_add_number, NUMBER_DOMAIN)
 
 
-class HausbusControl(HausbusEntity, NumberEntity):
+class HausbusControl(HausbusEntity, RestoreNumber):
     """Representation of a Haus-Bus control."""
 
     def __init__(self, channel: ABusFeature, device: HausbusDevice) -> None:
@@ -60,6 +60,11 @@ class HausbusControl(HausbusEntity, NumberEntity):
         self._attr_native_unit_of_measurement = "%"
         self._value = 0
         LOGGER.debug(f"HausBusControl created {self._attr_name}")
+
+    async def async_restore_last_state(self) -> None:
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None and not self.received_live_data:
+            self._value = last.native_value
 
     def set_native_value_internal(self, native_value: float):
       self._value = native_value

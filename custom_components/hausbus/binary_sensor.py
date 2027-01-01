@@ -84,6 +84,9 @@ class HausbusBinarySensor(HausbusEntity, BinarySensorEntity):
 
         self._attr_is_on = False
 
+    def restore_state(self, state) -> None:
+        self._attr_is_on = state.state == "on"
+
     def binary_sensor_covered(self) -> None:
         """Covered binary sensor channel."""
         LOGGER.debug("BinarySensor covered %s %s", self._device.device_id, self._attr_name)

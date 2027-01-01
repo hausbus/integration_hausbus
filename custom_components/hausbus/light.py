@@ -170,6 +170,13 @@ class HausbusLight(HausbusEntity, LightEntity):
         self._attr_brightness = 255
         self._attr_hs_color = (0, 0)
 
+    def restore_state(self, state) -> None:
+        self._attr_is_on = state.state == "on"
+        if state.attributes.get(ATTR_BRIGHTNESS) is not None:
+            self._attr_brightness = state.attributes[ATTR_BRIGHTNESS]
+        if state.attributes.get(ATTR_HS_COLOR) is not None:
+            self._attr_hs_color = tuple(state.attributes[ATTR_HS_COLOR])
+
     @staticmethod
     def percent_to_ha_brightness(percent: float) -> int:
       """Convert 0–100% to HA brightness (0–255)."""

@@ -78,6 +78,9 @@ class HausbusCover(HausbusEntity, CoverEntity):
         self._is_closing: bool | None = None
         self._attr_unit_of_measurement = "%"
 
+    def restore_state(self, state) -> None:
+        self._position = state.attributes.get("current_position")
+
     @property
     def current_cover_position(self) -> int | None:
         """Actual position as percent (0 = closed, 100 = open)."""

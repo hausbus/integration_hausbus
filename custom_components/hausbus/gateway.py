@@ -13,6 +13,7 @@ from pyhausbus.Templates import Templates
 from pyhausbus.de.hausbus.homeassistant.proxy.controller.data.ModuleId import ModuleId
 
 import re
+import threading
 from pyhausbus.HomeServer import HomeServer
 from pyhausbus.IBusDataListener import IBusDataListener
 from pyhausbus.ObjectId import ObjectId
@@ -25,9 +26,13 @@ from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.storage import Store
+
+from .cache import STORAGE_KEY, STORAGE_VERSION, from_cache, signature, to_cache
 
 from .device import HausbusDevice
 from .entity import HausbusEntity
@@ -57,6 +62,9 @@ from pyhausbus.de.hausbus.homeassistant.proxy.RFIDReader import RFIDReader
 
 DOMAIN = "hausbus"
 
+# so lange gilt der gespeicherte Stand, ohne dass sich ein Modul gemeldet hat
+MISSING_TIMEOUT = 120
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -70,6 +78,12 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
         self.devices: dict[str, HausbusDevice] = {}
         self.channels: dict[str, dict[tuple[str, str], HausbusEntity]] = {}
         self.events: dict[int, HausBusEvent] = {}
+        self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._cache: dict[str, dict] = {}
+        self._restored: dict[str, tuple] = {}  # aus dem Cache, noch nicht neu erkannt
+        self._seen: set[str] = set()  # Module, von denen seit dem Start etwas kam
+        self._missing: set[str] = set()  # als nicht verfuegbar markiert
+        self._discovery_lock = threading.Lock()
         self.home_server = HomeServer()
         self.home_server.addBusEventListener(self)
         self.home_server.addBusDeviceListener(self)
@@ -92,7 +106,57 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
         self.hass.async_add_executor_job(self.home_server.searchDevices)
 
       self.addStandaloneButton("hausbus_discovery_button", "Discover Haus-Bus Devices", discovery_callback)
+
+      # was sich schon waehrend des Ladens gemeldet hat, ist aktueller als der Cache
+      self._cache = {**(await self._store.async_load() or {}), **self._cache}
+      await self.hass.async_add_executor_job(self._restore_from_cache)
+      if self._restored:
+        self.config_entry.async_on_unload(async_call_later(self.hass, MISSING_TIMEOUT, self._mark_missing))
+
       await discovery_callback()
+
+    def _restore_from_cache(self) -> None:
+      """Legt die beim letzten Mal bekannten Module sofort wieder an."""
+      for device_id, data in list(self._cache.items()):
+        try:
+          with self._discovery_lock:
+            # hat sich das Modul schon selbst gemeldet, gilt der echte Stand
+            if device_id not in self.devices:
+              self._restored[device_id] = signature(data)
+              self._add_module(int(device_id), *from_cache(data), cached=True)
+        except Exception:  # noqa: BLE001
+          LOGGER.warning("Modul %s konnte nicht aus dem Cache geladen werden", device_id, exc_info=True)
+
+    @callback
+    def _mark_missing(self, _now) -> None:
+      """Module ohne Lebenszeichen auf nicht verfuegbar setzen."""
+      for device_id in set(self._restored) - self._seen:
+        LOGGER.warning("Modul %s hat sich seit dem Start nicht gemeldet", device_id)
+        self._missing.add(device_id)
+        self._set_available(device_id, False)
+
+    def _entities_of(self, device_id: str) -> list[HausbusEntity]:
+      entities = list(self.channels.get(device_id, {}).values())
+      entities += [entity for object_id, entity in self.events.items() if str(ObjectId(object_id).getDeviceId()) == device_id]
+      return entities
+
+    @callback
+    def _set_available(self, device_id: str, available: bool) -> None:
+      for entity in self._entities_of(device_id):
+        entity._attr_available = available
+        if entity.hass is not None:
+          entity.async_write_ha_state()
+
+    def _drop_entities(self, device_id: str) -> None:
+      """Entfernt die Entities eines Moduls, die Registry-Eintraege bleiben."""
+      for entity in self._entities_of(device_id):
+        if entity.hass is not None:
+          asyncio.run_coroutine_threadsafe(entity.async_remove(), self.hass.loop).result()
+      for object_id in [o for o in self.registered_channels if str(ObjectId(o).getDeviceId()) == device_id]:
+        self.registered_channels.discard(object_id)
+        self.events.pop(object_id, None)
+      self.channels.pop(device_id, None)
+      self.devices.pop(device_id, None)
 
     def addStandaloneButton(self, uniqueId: str, name:str, callback: Callable[[], Coroutine[Any, Any, None]]):
       asyncio.run_coroutine_threadsafe(self._new_channel_listeners[BUTTON_DOMAIN](HausbusButton(uniqueId, name, callback)), self.hass.loop)
@@ -138,8 +202,31 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
         channels: list[ABusFeature],
     ):
         """Handle new discovered Haus-Bus device."""
+        with self._discovery_lock:
+            self._add_module(device_id, model_type, module_id, configuration, channels)
 
-        
+    def _add_module(
+        self,
+        device_id: int,
+        model_type: str,
+        module_id: ModuleId,
+        configuration: Configuration,
+        channels: list[ABusFeature],
+        cached: bool = False,
+    ) -> None:
+        """Legt Device und Entities an, live erkannt oder aus dem Cache."""
+        refresh = False
+        if not cached:
+            data = to_cache(model_type, module_id, configuration, channels)
+            old_signature = self._restored.pop(str(device_id), None)
+            if old_signature is not None:
+                if old_signature != signature(data):
+                    self._drop_entities(str(device_id))
+                else:
+                    refresh = True
+            self._cache[str(device_id)] = data
+            self.hass.loop.call_soon_threadsafe(self._store.async_delay_save, lambda: dict(self._cache), 5)
+
         LOGGER.debug(
             "newDeviceDetected: device_id %s model_type %s module_id %s configuration %s channels %s",
             device_id,
@@ -243,17 +330,21 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
                   LOGGER.debug("no entity created for %s", channel)
                   
                 if new_entity is not None:  
+                    new_entity.restored_from_cache = cached
                     LOGGER.debug(f"new channel {new_entity.__class__.__name__} for {channel}") 
                     channel_list = self.get_channel_list(ObjectId(object_id))
                     channel_list[self.get_channel_id(ObjectId(object_id))] = new_entity
                     asyncio.run_coroutine_threadsafe(self._new_channel_listeners[new_domain](new_entity), self.hass.loop).result()
-                    LOGGER.debug("registered. Reading status...") 
-                    new_entity.get_hardware_status()
+                    # aus dem Cache kein Status lesen, das macht die laufende Suche (schont den Bus)
+                    if not cached:
+                      LOGGER.debug("registered. Reading status...")
+                      new_entity.get_hardware_status()
                     
                     # additional EventEnties for all binary inputs and pushbuttons
                     if isinstance(channel, Taster) and self.get_event_entity(channel.getObjectId()) is None:
                       LOGGER.debug(f"create event channel for {channel}")
                       new_channel = HausBusEvent(channel, device)
+                      new_channel.restored_from_cache = cached
                       self.events[channel.getObjectId()] = new_channel
                       asyncio.run_coroutine_threadsafe(self._new_channel_listeners["EVENTS"](new_channel), self.hass.loop).result()
                     
@@ -262,6 +353,9 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
                       inputs.append(channel.getName())
             else:
               LOGGER.debug(f"already registered {channel}")      
+              entity = self.get_channel(ObjectId(object_id))
+              if refresh and entity is not None:
+                entity.get_hardware_status()
 
         if inputs:
             self.hass.data.setdefault(DOMAIN, {})
@@ -284,6 +378,11 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
 
         LOGGER.debug(f"busDataReceived with data = {data} from {object_id}")
 
+        self._seen.add(str(device_id))
+        if str(device_id) in self._missing:
+          self._missing.discard(str(device_id))
+          self.hass.loop.call_soon_threadsafe(self._set_available, str(device_id), True)
+
         # Device_trigger und Events melden
         eventEntity = self.get_event_entity(object_id.getValue())
         if eventEntity is not None:
@@ -297,6 +396,7 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
         # all channel events
         if isinstance(channel, HausbusEntity):
           LOGGER.debug(f" handle_event {channel} {data}")
+          channel.received_live_data = True
           channel.handle_event(data)
 
         if isinstance(channel, HausbusRfidSensor) and isinstance(data, RfidEvData):
@@ -351,6 +451,9 @@ class HausbusGateway(IBusDataListener):  # type: ignore[misc]
 
           for key in to_delete:
             del self.events[key]
+          self._cache.pop(device_id, None)
+          self._restored.pop(device_id, None)
+          await self._store.async_save(self._cache)
           return True
 
       return True

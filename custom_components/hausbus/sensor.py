@@ -28,7 +28,7 @@ from pyhausbus.de.hausbus.homeassistant.proxy.analogEingang.data.Configuration i
 from pyhausbus.de.hausbus.homeassistant.proxy.rFIDReader.data.EvData import EvData as RfidEvData
 from pyhausbus.de.hausbus.homeassistant.proxy.rFIDReader.data.EvError import EvError as RfidEvError
 
-from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorEntity, SensorDeviceClass, SensorStateClass
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorDeviceClass, SensorStateClass, RestoreSensor
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -116,7 +116,7 @@ async def async_setup_entry(hass: HomeAssistant,config_entry: HausbusConfigEntry
     gateway.register_platform_add_channel_callback(async_add_sensor, SENSOR_DOMAIN)
 
 
-class HausbusSensor(HausbusEntity, SensorEntity):
+class HausbusSensor(HausbusEntity, RestoreSensor):
     """Representation of a Haus-Bus sensor."""
 
     def __init__(self, channel: ABusFeature, device: HausbusDevice) -> None:
@@ -125,6 +125,12 @@ class HausbusSensor(HausbusEntity, SensorEntity):
 
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_native_value = None
+
+    async def async_restore_last_state(self) -> None:
+        # ueber die Sensordaten, damit eine in HA umgestellte Einheit nicht verfaelscht
+        last = await self.async_get_last_sensor_data()
+        if last is not None and not self.received_live_data:
+            self._attr_native_value = last.native_value
 
     @staticmethod
     def getTimeIntervalMapping(key):

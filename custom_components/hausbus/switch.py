@@ -92,6 +92,9 @@ class HausbusSwitch(HausbusEntity, SwitchEntity):
 
         self._attr_is_on = False
 
+    def restore_state(self, state) -> None:
+        self._attr_is_on = state.state == "on"
+
     def turn_off(self, **kwargs: Any) -> None:
         """Turn off action."""
         self._channel.off(0)
